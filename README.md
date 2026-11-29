@@ -73,3 +73,5 @@ docs/              guides utilisateurs, déploiement, sauvegarde, schéma, modul
     docker build --build-arg NODE_VERSION=20 --build-arg APP_VERSION=dev -t edupilot:local .
 
 Versions de Node testées par Jenkins : 20, 22 et 24.
+
+Chaque pull request est vérifiée par 7 tests smoke avant le merge.

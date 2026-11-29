@@ -74,4 +74,4 @@ docs/              guides utilisateurs, déploiement, sauvegarde, schéma, modul
 
 Versions de Node testées par Jenkins : 20, 22 et 24.
 
-Chaque pull request est vérifiée par 7 tests smoke avant le merge.
+Chaque pull request est vérifiée par 8 tests smoke avant le merge.

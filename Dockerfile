@@ -1,42 +1,31 @@
-# =====================================================================
-# DOCKERFILE MULTI-STAGE POUR APPLICATION MERN MONO-ÉCOLE
-# Conforme aux Chapitres 13, 15 et 18 du Cahier des Charges
-# =====================================================================
+ARG NODE_VERSION=20
 
-# --- Étape 1 : Build du client React ---
-FROM node:20-alpine AS client-builder
+FROM node:${NODE_VERSION}-alpine AS client-builder
 WORKDIR /app/client
-
-COPY client/package*.json ./
-RUN npm ci
-
+COPY client/package.json client/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY client/ ./
 RUN npm run build
 
-# --- Étape 2 : Image d'exécution de production ---
-FROM node:20-alpine AS runner
-WORKDIR /app
-
-ENV NODE_ENV=production
-ENV PORT=5000
-
-# Installation des dépendances serveur
-COPY server/package*.json ./server/
+FROM node:${NODE_VERSION}-alpine AS server-deps
 WORKDIR /app/server
-RUN npm ci --only=production
+COPY server/package.json server/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund
 
-# Copie du code serveur et de la base de données
-COPY server/ ./
-COPY database/ /app/database/
-
-# Copie des fichiers statiques compilés du client
-COPY --from=client-builder /app/client/dist /app/client/dist
-
-# Création du dossier d'uploads avec permissions adéquates
-RUN mkdir -p uploads && chown -R node:node /app
-
+FROM node:${NODE_VERSION}-alpine AS runner
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}"
+ENV NODE_ENV=production PORT=5000 APP_VERSION=${APP_VERSION}
+WORKDIR /app/server
+COPY --from=server-deps --chown=node:node /app/server/node_modules ./node_modules
+COPY --chown=node:node server/ ./
+COPY --chown=node:node database/ /app/database/
+COPY --from=client-builder --chown=node:node /app/client/dist /app/client/dist
+RUN mkdir -p uploads && chown node:node uploads
 USER node
-
 EXPOSE 5000
-
+HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "index.js"]

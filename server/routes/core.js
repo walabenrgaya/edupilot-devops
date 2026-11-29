@@ -18,7 +18,7 @@ const r = express.Router();
 /* ------------------------------ Santé ------------------------------- */
 r.get('/health', wrap(async (req, res) => {
   await pool.query('SELECT 1');
-  res.json({ ok: true, version: process.env.APP_VERSION || 'dev', annee: AN, stockage: nextcloud ? 'nextcloud' : 'local' });
+  res.status(500).json({ ok: false, version: process.env.APP_VERSION || 'dev', annee: AN, stockage: nextcloud ? 'nextcloud' : 'local' });
 }));
 
 // Liste publique des établissements validés (page de connexion, pré-inscription)

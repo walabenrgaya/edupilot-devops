@@ -1,0 +1,13 @@
+pipeline {
+  agent any
+  options { timestamps() }
+  stages {
+    stage('Checkout')          { steps { checkout scm } }
+    stage('Setup')             { steps { echo 'setup' } }
+    stage('Build')             { steps { echo 'build' } }
+    stage('Run (Docker)')      { steps { echo 'run' } }
+    stage('Smoke Test')        { steps { echo 'smoke' } }
+    stage('Archive Artifacts') { steps { echo 'archive' } }
+    stage('Cleanup')           { steps { echo 'cleanup' } }
+  }
+}

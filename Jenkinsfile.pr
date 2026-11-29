@@ -1,0 +1,35 @@
+pipeline {
+  agent any
+  options { timestamps(); timeout(time: 30, unit: 'MINUTES') }
+  environment {
+    CI_ID      = "pr-${env.CHANGE_ID}-b${env.BUILD_NUMBER}-n20"
+    IMAGE      = "edupilot:pr-${env.CHANGE_ID}-b${env.BUILD_NUMBER}"
+    JWT_SECRET = credentials('edupilot-jwt-secret')
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm; sh 'git log -1 --oneline' } }
+    stage('Setup') {
+      steps {
+        sh 'docker version'
+        sh 'rm -rf reports && mkdir -p reports'
+        sh 'find ci -name "*.sh" -exec chmod +x {} +'
+      }
+    }
+    stage('Build')        { steps { sh './ci/build.sh "$CI_ID" 20 "$IMAGE" "pr-$CHANGE_ID"' } }
+    stage('Run (Docker)') { steps { sh './ci/run.sh "$CI_ID" "$IMAGE"' } }
+    stage('Smoke Test')   { steps { sh './ci/run-smoke.sh "$CI_ID" node20' } }
+    stage('Archive Artifacts') {
+      steps {
+        sh './ci/report.sh SUCCESS'
+        archiveArtifacts artifacts: 'reports/**', fingerprint: true
+      }
+    }
+    stage('Cleanup') { steps { sh './ci/cleanup.sh "$CI_ID" node20; docker rmi "$IMAGE" || true' } }
+  }
+  post {
+    failure {
+      sh './ci/cleanup.sh "$CI_ID" node20 || true; ./ci/report.sh FAILURE || true'
+      archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+    }
+  }
+}

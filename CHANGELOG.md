@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.1.0
+
+- New smoke test: the security header `X-Content-Type-Options: nosniff` is present
+
 ## v1.0.0
 
 - Multi-stage Dockerfile with Node 20, 22 and 24, npm cache and healthcheck

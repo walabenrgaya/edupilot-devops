@@ -1,14 +1,8 @@
-\## What changed
+## What changed
 
+## Why
 
+## How it was tested
 
-\## Why
-
-
-
-\## How it was tested
-
-
-
-\## Screenshot
+## Screenshot
 

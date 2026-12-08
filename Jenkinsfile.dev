@@ -1,13 +1,53 @@
 pipeline {
   agent any
-  options { timestamps() }
+  options { timestamps(); timeout(time: 45, unit: 'MINUTES') }
+  environment { JWT_SECRET = credentials('edupilot-jwt-secret') }
   stages {
-    stage('Checkout')          { steps { checkout scm } }
-    stage('Setup')             { steps { echo 'setup' } }
-    stage('Build')             { steps { echo 'build' } }
-    stage('Run (Docker)')      { steps { echo 'run' } }
-    stage('Smoke Test')        { steps { echo 'smoke' } }
-    stage('Archive Artifacts') { steps { echo 'archive' } }
-    stage('Cleanup')           { steps { echo 'cleanup' } }
+    stage('Checkout') { steps { checkout scm; sh 'git log -1 --oneline' } }
+    stage('Setup') {
+      steps {
+        sh 'docker version'
+        sh 'rm -rf reports && mkdir -p reports'
+        sh 'find ci -name "*.sh" -exec chmod +x {} +'
+      }
+    }
+    stage('Node versions') {
+      matrix {
+        axes { axis { name 'NODE_VERSION'; values '20', '22', '24' } }
+        stages {
+          stage('Build') {
+            steps { sh '''
+              ./ci/build.sh "dev-b$BUILD_NUMBER-n$NODE_VERSION" "$NODE_VERSION" \
+                "edupilot:dev-b$BUILD_NUMBER-n$NODE_VERSION" "dev-$(git rev-parse --short HEAD)"
+            ''' }
+          }
+          stage('Run (Docker)') {
+            steps { sh '''
+              ./ci/run.sh "dev-b$BUILD_NUMBER-n$NODE_VERSION" \
+                "edupilot:dev-b$BUILD_NUMBER-n$NODE_VERSION"
+            ''' }
+          }
+          stage('Smoke Test') {
+            steps { sh './ci/run-smoke.sh "dev-b$BUILD_NUMBER-n$NODE_VERSION" "node$NODE_VERSION"' }
+          }
+        }
+      }
+    }
+    stage('Archive Artifacts') {
+      steps {
+        sh './ci/report.sh SUCCESS'
+        archiveArtifacts artifacts: 'reports/**', fingerprint: true
+      }
+    }
+    stage('Cleanup') {
+      steps { sh 'for v in 20 22 24; do ./ci/cleanup.sh "dev-b$BUILD_NUMBER-n$v" "node$v"; done' }
+    }
+  }
+  post {
+    failure {
+      sh 'for v in 20 22 24; do ./ci/cleanup.sh "dev-b$BUILD_NUMBER-n$v" "node$v" || true; done'
+      sh './ci/report.sh FAILURE || true'
+      archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+    }
   }
 }

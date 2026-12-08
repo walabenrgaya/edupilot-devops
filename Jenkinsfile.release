@@ -1,0 +1,41 @@
+pipeline {
+  agent any
+  options { timestamps(); timeout(time: 45, unit: 'MINUTES') }
+  environment {
+    CI_ID      = "rel-${env.TAG_NAME}-b${env.BUILD_NUMBER}"
+    JWT_SECRET = credentials('edupilot-jwt-secret')
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm; sh 'git log -1 --oneline' } }
+    stage('Setup') {
+      steps {
+        sh 'docker version'
+        sh 'rm -rf reports && mkdir -p reports'
+        sh 'find ci -name "*.sh" -exec chmod +x {} +'
+        script {
+          if (!(env.TAG_NAME ==~ /v\d+\.\d+\.\d+/)) { error "Tag ${env.TAG_NAME} is not vX.Y.Z" }
+          env.VERSION = env.TAG_NAME.substring(1)
+          env.IMAGE = "edupilot:${env.VERSION}"
+        }
+      }
+    }
+    stage('Build')        { steps { sh './ci/build.sh "$CI_ID" 20 "$IMAGE" "$TAG_NAME"' } }
+    stage('Run (Docker)') { steps { sh './ci/run.sh "$CI_ID" "$IMAGE"' } }
+    stage('Smoke Test')   { steps { sh './ci/run-smoke.sh "$CI_ID" release "$TAG_NAME"' } }
+    stage('Archive Artifacts') {
+      steps {
+        sh 'docker save -o "reports/edupilot-$VERSION.tar" "$IMAGE"'
+        sh 'gzip -f "reports/edupilot-$VERSION.tar"'
+        sh './ci/report.sh SUCCESS'
+        archiveArtifacts artifacts: 'reports/**', fingerprint: true
+      }
+    }
+    stage('Cleanup') { steps { sh './ci/cleanup.sh "$CI_ID" release' } }
+  }
+  post {
+    failure {
+      sh './ci/cleanup.sh "$CI_ID" release || true; ./ci/report.sh FAILURE || true'
+      archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+    }
+  }
+}
